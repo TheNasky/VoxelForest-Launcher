@@ -19,6 +19,6 @@ GitHub Releases        launcher-v<N> (install kit + launcher.pck) and dev-/stabl
 ```
 
 - Bump `LAUNCHER_VERSION` in `scripts/launcher.gd` and push to `main`: `.github/workflows/launcher.yml` builds the kit and launcher pack, publishes release `launcher-v<N>` and updates `channels/launcher.json`.
-- Game packs are published from the private game repo with `tools/publish_pack.sh <godot> <dev|stable>` (run on Nasky's PC, uses his `gh` login). It exports the pack, stamps `data/version.json`, creates the release here and updates `channels/<channel>.json`.
+- Game packs are published from the private game repo with `tools/publish_pack.sh <godot> <dev|stable>` on the developer's PC. **DEV is private**: packs go to a private update server (access code per friend, never in this repo or on GitHub). Only STABLE builds are published here as public releases.
 - Test against local manifests: `-- --channels=http://127.0.0.1:PORT --channel=dev [--auto-play]`.
 - Manifest: `version` (`YYYY.MM.DD.HHMM-<sha>`), `commit`, `channel`, `published_unix`, `date`, `pack_url`, `sha256`, `size`, `notes`, optional `server`, optional `args` (game start arguments, e.g. `--map=pit`), `min_launcher`.

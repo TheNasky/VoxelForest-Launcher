@@ -8,8 +8,11 @@
 ## This repo is public: no server code, no secrets, ever.
 extends Control
 
-const LAUNCHER_VERSION := 2
+const LAUNCHER_VERSION := 3
 const RAW := "https://raw.githubusercontent.com/TheNasky/VoxelForest-Launcher/main/channels/"
+## The DEV channel is private: its manifest and packs come from the developer's own update server and need the
+## access code the developer gave you (sent in a header, kept only in this PC's launcher config).
+const DEV_BASE := "https://forest.valentin-ballesteros.site/"
 const GAME_DIR := "user://game/"
 const LAUNCHER_DIR := "user://launcher/"
 const CONFIG := "user://launcher.json"
@@ -22,10 +25,12 @@ const SKY_LOW := Color(0.2, 0.42, 0.36)
 const SUN := Color(0.96, 0.93, 0.7)
 const HILL := [Color(0.13, 0.3, 0.24), Color(0.09, 0.23, 0.17), Color(0.05, 0.14, 0.1)]
 
-var cfg := {"channel": "stable"}
+var cfg := {"channel": "stable", "code": ""}
 var manifest := {}
 var local := {}            # user://game/<channel>/version.json: the pack we have
-var raw := RAW             # --channels=<base url> for tests
+var raw := RAW             # --channels=<base url> for tests (used for every channel when given)
+var dev_base := DEV_BASE
+var code_edit: LineEdit
 var http: HTTPRequest
 var dl: HTTPRequest
 var _dl_kind := ""         # "game" or "launcher"
@@ -50,6 +55,7 @@ func _ready() -> void:
 	for a in uargs:
 		if a.begins_with("--channels="):
 			raw = a.substr(11).trim_suffix("/") + "/"
+			dev_base = raw
 		elif a.begins_with("--channel="):
 			cfg.channel = a.substr(10)
 	# the kit's launcher hands over to a newer launcher we already downloaded
@@ -83,12 +89,21 @@ func _write_json(path: String, d: Dictionary) -> void:
 	f.store_string(JSON.stringify(d))
 	f.close()
 
+## The access code goes only to the private dev server.
+func _headers_for(url: String) -> PackedStringArray:
+	if str(cfg.channel) == "dev" and url.begins_with(dev_base) and str(cfg.code) != "":
+		return PackedStringArray(["X-Access-Code: " + str(cfg.code)])
+	return PackedStringArray()
+
+func _base_for(channel: String) -> String:
+	return dev_base if channel == "dev" else raw
+
 func _fetch(url: String, cb: Callable) -> void:
 	http.cancel_request()
 	for c in http.request_completed.get_connections():
 		http.request_completed.disconnect(c.callable)
 	http.request_completed.connect(cb, CONNECT_ONE_SHOT)
-	if http.request(url + "?t=%d" % Time.get_unix_time_from_system()) != OK:
+	if http.request(url + "?t=%d" % Time.get_unix_time_from_system(), _headers_for(url)) != OK:
 		cb.call(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
 
 static func _parse(result: int, code: int, body: PackedByteArray) -> Variant:
@@ -124,25 +139,37 @@ func _local_pck() -> String:
 
 func _check_game() -> void:
 	manifest = {}
+	if str(cfg.channel) == "dev" and str(cfg.code) == "":
+		_offline("DEV is private. Type the access code you were given in the box above, then press CHECK FOR UPDATE.")
+		return
 	_status("Checking for %s updates..." % str(cfg.channel))
-	_fetch(raw + str(cfg.channel) + ".json", _on_manifest)
+	_fetch(_base_for(str(cfg.channel)) + str(cfg.channel) + ".json", _on_manifest)
 
 func _on_manifest(r: int, c: int, _h: PackedStringArray, b: PackedByteArray) -> void:
 	var m = _parse(r, c, b)
 	if not (m is Dictionary) or not m.has("version"):
-		_offline("Could not reach the update server%s." % ((" (%d)" % c) if c > 0 else ""))
+		if c == 401:
+			_offline("The access code was not accepted. Check it and press CHECK FOR UPDATE, or ask for a new one.")
+		elif c == 429:
+			_offline("Too many wrong codes from this address. Wait ten minutes and try again.")
+		elif str(cfg.channel) == "dev" and c == 0:
+			_offline("The dev update server did not answer. The developer's PC may be off.")
+		else:
+			_offline("Could not reach the update server%s." % ((" (%d)" % c) if c > 0 else ""))
 		return
 	if str(m.get("pack_url", "")) == "":
 		_show_notes(m)
 		_offline("No %s build has been published yet. Nothing to download until the developer publishes one; this launcher will fetch it by itself once there is one." % str(cfg.channel))
 		return
 	manifest = m
+	if not str(m.pack_url).begins_with("http"):
+		manifest.pack_url = _base_for(str(cfg.channel)) + str(m.pack_url)
 	_show_notes(m)
 	if str(local.get("version", "")) == str(m.version) and FileAccess.file_exists(_local_pck()):
 		_ready_to_play("Up to date. Latest %s build: %s" % [str(cfg.channel), when(m)])
 		return
 	_status("Downloading %s build %s..." % [str(cfg.channel), m.version])
-	_download("game", str(m.pack_url), _channel_dir() + str(m.version) + ".part")
+	_download("game", str(manifest.pack_url), _channel_dir() + str(m.version) + ".part")
 
 func _download(kind: String, url: String, to: String) -> void:
 	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
@@ -151,7 +178,7 @@ func _download(kind: String, url: String, to: String) -> void:
 	bar.value = 0
 	dl.cancel_request()
 	dl.download_file = to
-	if dl.request(url) != OK:
+	if dl.request(url, _headers_for(url)) != OK:
 		_on_download(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray())
 
 func _on_download(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
@@ -238,6 +265,7 @@ func _select_channel(ch: String, recheck := true) -> void:
 	local = lv if lv is Dictionary else {}
 	for k in ch_btns:
 		ch_btns[k].button_pressed = k == ch
+	code_edit.visible = ch == "dev"
 	_refresh()
 	if recheck:
 		_check_game()
@@ -316,6 +344,16 @@ func _build_ui() -> void:
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(160, 42)
 		ch_btns[ch] = b
+	code_edit = LineEdit.new()
+	code_edit.placeholder_text = "access code (VF-...)"
+	code_edit.secret = true
+	code_edit.custom_minimum_size = Vector2(420, 40)
+	code_edit.text = str(cfg.code)
+	code_edit.text_changed.connect(func(t: String) -> void:
+		cfg.code = t.strip_edges()
+		_write_json(CONFIG, cfg))
+	code_edit.text_submitted.connect(func(_t: String) -> void: _check_game())
+	col.add_child(code_edit)
 	notes_box = RichTextLabel.new()
 	notes_box.bbcode_enabled = true
 	notes_box.custom_minimum_size = Vector2(700, 230)

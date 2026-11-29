@@ -1,12 +1,12 @@
 {
- "version": "2026.11.29.0109-3bc8984",
- "commit": "3bc8984",
+ "version": "2026.11.29.0302-ede1567",
+ "commit": "ede1567",
  "channel": "dev",
- "published_unix": 1795914600,
- "date": "29 Nov 2026 01:10:00 UTC",
- "pack_url": "https://github.com/TheNasky/VoxelForest-Launcher/releases/download/dev-2026.11.29.0109-3bc8984/game.pck",
- "sha256": "fdbb5a3943aaf93283971db8cc9266effdee698f31599c3994c61f09de0043a7",
- "size": 68449664,
+ "published_unix": 1795921354,
+ "date": "29 Nov 2026 03:02:34 UTC",
+ "pack_url": "https://github.com/TheNasky/VoxelForest-Launcher/releases/download/dev-2026.11.29.0302-ede1567/game.pck",
+ "sha256": "5f4df86a99a1c3d8261ab597cafe960312569616fe72eea259f29d0bc7ea9c24",
+ "size": 68655456,
  "args": [
   "--map=pit",
   "--player=knight_limbed",
@@ -14,7 +14,10 @@
  ],
  "min_launcher": 1,
  "notes": [
-  "First playable dev build: pit arena, limbed Knight vs goblins, Animation Workshop data",
-  "Light and heavy attacks, block, dodge, abilities (kick, whirlwind, rally)"
+  "Parry ability, counterattack after any block, block poise rules, Kick rename",
+  "New kick, whirlwind and air slam animations",
+  "Voxel pit arena: not round, shadow fix, new lighting",
+  "Character creator: faces, hair, beards, eye colour, starter outfits",
+  "Online co-op and PvP: dedicated server with client prediction"
  ]
 }

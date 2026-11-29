@@ -1,1 +1,20 @@
-{"version": "none", "channel": "dev", "notes": ["No build has been published yet."], "pack_url": ""}
+{
+ "version": "2026.11.29.0109-3bc8984",
+ "commit": "3bc8984",
+ "channel": "dev",
+ "published_unix": 1795914600,
+ "date": "29 Nov 2026 01:10:00 UTC",
+ "pack_url": "https://github.com/TheNasky/VoxelForest-Launcher/releases/download/dev-2026.11.29.0109-3bc8984/game.pck",
+ "sha256": "fdbb5a3943aaf93283971db8cc9266effdee698f31599c3994c61f09de0043a7",
+ "size": 68449664,
+ "args": [
+  "--map=pit",
+  "--player=knight_limbed",
+  "--enemy=goblin_limbed"
+ ],
+ "min_launcher": 1,
+ "notes": [
+  "First playable dev build: pit arena, limbed Knight vs goblins, Animation Workshop data",
+  "Light and heavy attacks, block, dodge, abilities (kick, whirlwind, rally)"
+ ]
+}

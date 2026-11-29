@@ -8,15 +8,19 @@
 ## This repo is public: no server code, no secrets, ever.
 extends Control
 
-const LAUNCHER_VERSION := 1
+const LAUNCHER_VERSION := 2
 const RAW := "https://raw.githubusercontent.com/TheNasky/VoxelForest-Launcher/main/channels/"
 const GAME_DIR := "user://game/"
 const LAUNCHER_DIR := "user://launcher/"
 const CONFIG := "user://launcher.json"
-const GREEN := Color(0.36, 1.0, 0.54)
-const DIM := Color(0.62, 0.74, 0.66)
+const GREEN := Color(0.55, 0.95, 0.5)
+const DIM := Color(0.74, 0.88, 0.78)
 const WARN := Color(1.0, 0.72, 0.3)
-const BG := Color(0.035, 0.05, 0.04)
+const BG := Color(0.035, 0.07, 0.055)
+const SKY_TOP := Color(0.05, 0.11, 0.13)
+const SKY_LOW := Color(0.2, 0.42, 0.36)
+const SUN := Color(0.96, 0.93, 0.7)
+const HILL := [Color(0.13, 0.3, 0.24), Color(0.09, 0.23, 0.17), Color(0.05, 0.14, 0.1)]
 
 var cfg := {"channel": "stable"}
 var manifest := {}
@@ -130,7 +134,7 @@ func _on_manifest(r: int, c: int, _h: PackedStringArray, b: PackedByteArray) -> 
 		return
 	if str(m.get("pack_url", "")) == "":
 		_show_notes(m)
-		_offline("No %s build has been published yet." % str(cfg.channel))
+		_offline("No %s build has been published yet. Nothing to download until the developer publishes one; this launcher will fetch it by itself once there is one." % str(cfg.channel))
 		return
 	manifest = m
 	_show_notes(m)
@@ -259,47 +263,82 @@ func _process(_dt: float) -> void:
 	if dl and dl.get_http_client_status() == HTTPClient.STATUS_BODY and dl.get_body_size() > 0:
 		bar.value = 100.0 * dl.get_downloaded_bytes() / dl.get_body_size()
 
+## Blocky forest backdrop: sky bands, a square sun, stepped hills and voxel trees, all rectangles.
+func _draw() -> void:
+	var sz := size
+	if sz.x < 10:
+		return
+	var bands := 18
+	for i in bands:
+		var t := float(i) / (bands - 1)
+		draw_rect(Rect2(0, sz.y * i / bands, sz.x, sz.y / bands + 1), SKY_TOP.lerp(SKY_LOW, t))
+	var u := 16.0
+	draw_rect(Rect2(sz.x - 250, 70, u * 5, u * 5), SUN)
+	draw_rect(Rect2(sz.x - 250 + u, 70 + u, u * 3, u * 3), SUN.lightened(0.35))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for layer in 3:
+		var base := sz.y * (0.66 + layer * 0.1)
+		var col: Color = HILL[layer]
+		var x := 0.0
+		var h := base
+		while x < sz.x:
+			h = clampf(h + rng.randi_range(-1, 1) * u, base - u * 5, base + u * 3)
+			draw_rect(Rect2(x, h, u * 2, sz.y - h), col)
+			if layer > 0 and rng.randf() < 0.16:
+				_tree(Vector2(x, h), u, rng.randi_range(3, 6), col.lightened(0.07), layer)
+			x += u * 2
+
+func _tree(root: Vector2, u: float, height: int, leaf: Color, layer: int) -> void:
+	var trunk := Color(0.2, 0.15, 0.11).lerp(BG, 0.35 * (2 - layer))
+	draw_rect(Rect2(root.x + u * 0.5, root.y - u * height, u, u * height), trunk)
+	for i in 3:
+		var w := u * (4 - i) * 1.0
+		draw_rect(Rect2(root.x + u - w * 0.5, root.y - u * (height + 1 + i * 2), w, u * 2), leaf.lightened(0.03 * i))
+
 func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
 	var col := VBoxContainer.new()
-	col.position = Vector2(80, 56)
-	col.custom_minimum_size = Vector2(760, 0)
+	col.position = Vector2(72, 44)
+	col.custom_minimum_size = Vector2(700, 0)
 	col.add_theme_constant_override("separation", 12)
 	add_child(col)
-	col.add_child(_label("VOXEL FOREST", 72, GREEN))
-	col.add_child(_label("PLAYTEST LAUNCHER", 15, DIM))
+	var title := _label("VOXEL FOREST", 80, GREEN)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	title.add_theme_constant_override("shadow_offset_x", 6)
+	title.add_theme_constant_override("shadow_offset_y", 6)
+	col.add_child(title)
+	col.add_child(_label("PLAYTEST LAUNCHER", 16, DIM))
 	var chrow := HBoxContainer.new()
 	chrow.add_theme_constant_override("separation", 10)
 	col.add_child(chrow)
 	for ch in ["stable", "dev"]:
 		var b := _button(chrow, ch.to_upper(), func(): _select_channel(ch), false)
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(160, 40)
+		b.custom_minimum_size = Vector2(160, 42)
 		ch_btns[ch] = b
 	notes_box = RichTextLabel.new()
 	notes_box.bbcode_enabled = true
-	notes_box.custom_minimum_size = Vector2(760, 280)
-	notes_box.add_theme_color_override("default_color", Color(0.85, 0.92, 0.87))
-	notes_box.add_theme_font_size_override("normal_font_size", 16)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.09, 0.07)
-	sb.border_color = Color(GREEN, 0.35)
-	sb.set_border_width_all(1)
-	sb.border_width_left = 4
-	sb.set_content_margin_all(16)
-	notes_box.add_theme_stylebox_override("normal", sb)
+	notes_box.custom_minimum_size = Vector2(700, 230)
+	notes_box.add_theme_color_override("default_color", Color(0.9, 0.96, 0.9))
+	notes_box.add_theme_font_size_override("normal_font_size", 17)
+	notes_box.add_theme_stylebox_override("normal", _panel(Color(0.04, 0.09, 0.07, 0.86)))
 	notes_box.text = "Loading..."
 	col.add_child(notes_box)
 	bar = ProgressBar.new()
 	bar.visible = false
-	bar.custom_minimum_size = Vector2(760, 16)
+	bar.custom_minimum_size = Vector2(700, 18)
+	bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = GREEN
+	bar.add_theme_stylebox_override("fill", fill)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.04, 0.09, 0.07)
+	bar.add_theme_stylebox_override("background", track)
 	col.add_child(bar)
-	status_lbl = _label("", 16, GREEN)
+	status_lbl = _label("", 17, GREEN)
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_lbl.custom_minimum_size = Vector2(760, 0)
+	status_lbl.custom_minimum_size = Vector2(700, 0)
+	status_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	col.add_child(status_lbl)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -307,9 +346,19 @@ func _build_ui() -> void:
 	play_btn = _button(row, "PLAY", _play, true)
 	check_btn = _button(row, "CHECK FOR UPDATE", _check_game, false)
 	_button(row, "QUIT", func(): get_tree().quit(), false)
-	ver_lbl = _label("", 13, Color(DIM, 0.7))
-	ver_lbl.position = Vector2(80, 680)
+	ver_lbl = _label("", 13, Color(0.8, 0.9, 0.82, 0.8))
+	ver_lbl.position = Vector2(72, 684)
 	add_child(ver_lbl)
+
+## Dark glass panel with a chunky square border and a bright left edge.
+func _panel(bg: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = Color(GREEN, 0.4)
+	sb.set_border_width_all(2)
+	sb.border_width_left = 6
+	sb.set_content_margin_all(16)
+	return sb
 
 func _label(t: String, size: int, color: Color) -> Label:
 	var l := Label.new()
@@ -318,21 +367,27 @@ func _label(t: String, size: int, color: Color) -> Label:
 	l.add_theme_color_override("font_color", color)
 	return l
 
+## Square block buttons with a light top and a dark bottom edge, like a voxel face.
 func _button(p: Control, text: String, cb: Callable, primary: bool) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(240 if primary else 200, 56 if primary else 48)
-	b.add_theme_font_size_override("font_size", 26 if primary else 16)
-	var base := Color(0.16, 0.55, 0.28) if primary else Color(0.08, 0.12, 0.09)
+	b.custom_minimum_size = Vector2(240 if primary else 200, 60 if primary else 48)
+	b.add_theme_font_size_override("font_size", 28 if primary else 16)
+	var base := Color(0.2, 0.55, 0.25) if primary else Color(0.1, 0.2, 0.15)
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var s := StyleBoxFlat.new()
-		s.bg_color = {"normal": base, "hover": base.lightened(0.12), "pressed": base.lightened(0.25), "disabled": Color(0.1, 0.12, 0.1)}[st]
-		s.border_color = Color(GREEN, 0.9 if primary or st == "pressed" else 0.3)
-		s.set_border_width_all(2 if primary or st == "pressed" else 1)
-		s.set_corner_radius_all(2)
+		var c: Color = {"normal": base, "hover": base.lightened(0.14), "pressed": base.darkened(0.12), "disabled": Color(0.09, 0.13, 0.11)}[st]
+		s.bg_color = c
+		s.border_color = c.lightened(0.28) if st != "disabled" else Color(0.15, 0.2, 0.17)
+		s.set_border_width_all(2)
+		s.border_width_bottom = 6 if st != "pressed" else 2
+		s.border_color = c.lightened(0.3)
+		s.set_corner_radius_all(0)
+		s.content_margin_top = 4 if st != "pressed" else 8
 		b.add_theme_stylebox_override(st, s)
-	b.add_theme_color_override("font_color", Color(0.92, 1.0, 0.94))
+	b.add_theme_color_override("font_color", Color(0.94, 1.0, 0.94))
 	b.add_theme_color_override("font_pressed_color", GREEN)
+	b.add_theme_color_override("font_disabled_color", Color(0.4, 0.5, 0.44))
 	b.pressed.connect(cb)
 	p.add_child(b)
 	return b

@@ -8,7 +8,7 @@
 ## This repo is public: no server code, no secrets, ever.
 extends Control
 
-const LAUNCHER_VERSION := 4
+const LAUNCHER_VERSION := 5
 const RECHECK_SECONDS := 90.0   # while open, look for a new launcher or game build this often
 const RAW := "https://raw.githubusercontent.com/TheNasky/VoxelForest-Launcher/main/channels/"
 ## The DEV channel is private: its manifest and packs come from the developer's own update server and need the
@@ -290,7 +290,7 @@ func _select_channel(ch: String, recheck := true) -> void:
 
 func _refresh() -> void:
 	play_btn.disabled = not FileAccess.file_exists(_local_pck())
-	ver_lbl.text = "launcher %d  ·  %s build %s%s" % [LAUNCHER_VERSION, str(cfg.channel), str(local.get("version", "none yet")),
+	ver_lbl.text = "%s BUILD  %s   ·   launcher %d%s" % [str(cfg.channel).to_upper(), str(local.get("version", "none yet")), LAUNCHER_VERSION,
 		("  ·  server %s" % _server()) if _server() != "" else ""]
 
 func _status(t: String, warn := false) -> void:
@@ -404,7 +404,7 @@ func _build_ui() -> void:
 	play_btn = _button(row, "PLAY", _play, true)
 	check_btn = _button(row, "CHECK FOR UPDATE", _check_game, false)
 	_button(row, "QUIT", func(): get_tree().quit(), false)
-	ver_lbl = _label("", 13, Color(0.8, 0.9, 0.82, 0.8))
+	ver_lbl = _label("", 17, Color(0.85, 0.95, 0.88, 0.95))
 	ver_lbl.position = Vector2(72, 684)
 	add_child(ver_lbl)
 

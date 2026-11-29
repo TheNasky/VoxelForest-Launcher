@@ -8,7 +8,8 @@
 ## This repo is public: no server code, no secrets, ever.
 extends Control
 
-const LAUNCHER_VERSION := 3
+const LAUNCHER_VERSION := 4
+const RECHECK_SECONDS := 90.0   # while open, look for a new launcher or game build this often
 const RAW := "https://raw.githubusercontent.com/TheNasky/VoxelForest-Launcher/main/channels/"
 ## The DEV channel is private: its manifest and packs come from the developer's own update server and need the
 ## access code the developer gave you (sent in a header, kept only in this PC's launcher config).
@@ -35,6 +36,7 @@ var http: HTTPRequest
 var dl: HTTPRequest
 var _dl_kind := ""         # "game" or "launcher"
 var _pending_launcher := {}
+var _quiet := false          # a background re-check stays silent unless it finds something
 
 var status_lbl: Label
 var ver_lbl: Label
@@ -74,6 +76,11 @@ func _ready() -> void:
 	_build_ui()
 	_select_channel(str(cfg.channel), false)
 	_check_launcher()
+	var tmr := Timer.new()
+	tmr.wait_time = RECHECK_SECONDS
+	tmr.autostart = true
+	tmr.timeout.connect(_recheck)
+	add_child(tmr)
 
 func _from_pack() -> bool:
 	return not FileAccess.file_exists("res://project.godot")
@@ -171,7 +178,16 @@ func _on_manifest(r: int, c: int, _h: PackedStringArray, b: PackedByteArray) -> 
 	_status("Downloading %s build %s..." % [str(cfg.channel), m.version])
 	_download("game", str(manifest.pack_url), _channel_dir() + str(m.version) + ".part")
 
+## Runs on a timer while the launcher is open: an update that appears now is picked up without a restart
+## (a new launcher downloads and relaunches itself; a new game build downloads and replaces the old one).
+func _recheck() -> void:
+	if _dl_kind != "" and dl.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return    # a download is running
+	_quiet = true
+	_check_launcher()
+
 func _download(kind: String, url: String, to: String) -> void:
+	_quiet = false
 	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
 	_dl_kind = kind
 	bar.visible = true
@@ -220,10 +236,12 @@ func _offline(why: String) -> void:
 	else:
 		_status(why)
 		_refresh()
+	_quiet = false
 
 func _ready_to_play(msg: String) -> void:
 	_status(msg)
 	_refresh()
+	_quiet = false
 	if "--auto-play" in OS.get_cmdline_user_args():   # tests: play as soon as the pack is ready
 		_play()
 
@@ -276,6 +294,8 @@ func _refresh() -> void:
 		("  ·  server %s" % _server()) if _server() != "" else ""]
 
 func _status(t: String, warn := false) -> void:
+	if _quiet:
+		return
 	status_lbl.text = t
 	status_lbl.add_theme_color_override("font_color", WARN if warn else GREEN)
 	print("[launcher] ", t)
